@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#15121c">
+<title>Komunitas Film Kupang · Event</title>
+<meta name="description" content="Pendaftaran dan tiket event Komunitas Film Kupang.">
+<style>
+  :root { --bg: #15121c; --kartu: #1f1b29; --teks: #f5f3f7; --redup: #a8a2b3; --aksen: #ec3f8f; --garis: #352f45; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--teks); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { max-width: 560px; margin: 0 auto; padding: 24px 16px 40px; }
+  .kfk { letter-spacing: 3px; font-weight: 800; color: var(--aksen); font-size: 13px; }
+  h1 { font-size: 26px; margin: 6px 0 4px; }
+  .sub { color: var(--redup); margin: 0 0 20px; }
+  .event { display: block; text-decoration: none; color: inherit; background: var(--kartu); border: 1px solid var(--garis); border-radius: 16px; overflow: hidden; margin: 14px 0; }
+  .event img { width: 100%; aspect-ratio: 4 / 1; object-fit: cover; display: block; }
+  .event .isi { padding: 14px 16px 16px; }
+  .event .judul { font-size: 20px; font-weight: 800; }
+  .event .ket { color: var(--redup); margin-top: 2px; }
+  .event .tombol { display: block; margin-top: 12px; padding: 13px; border-radius: 12px; background: var(--aksen); color: #fff; font-weight: 700; text-align: center; font-size: 17px; }
+  .kosong { color: var(--redup); font-size: 14px; }
+  footer { margin-top: 28px; color: var(--redup); font-size: 12px; text-align: center; }
+</style>
+</head>
+<body>
+  <div class="kfk">KOMUNITAS FILM KUPANG</div>
+  <h1>Event & pendaftaran</h1>
+  <p class="sub">Pilih event, isi data, dan dapat tiket QR gratis.</p>
+
+  <!-- Event aktif. Event baru: salin satu blok <a class="event"> dan ganti link/gambar/teks. -->
+  <a class="event" href="bakatumu/">
+    <img src="bakatumu/img/bakatumu-header.jpg" alt="BAKATUMU" width="1200" height="300">
+    <div class="isi">
+      <div class="judul">BAKATUMU</div>
+      <div class="ket">Pemutaran Film &amp; Diskusi · 11–12 Desember 2026</div>
+      <span class="tombol">Daftar &amp; dapat tiket</span>
+    </div>
+  </a>
+
+  <footer>© Komunitas Film Kupang</footer>
+</body>
+</html>

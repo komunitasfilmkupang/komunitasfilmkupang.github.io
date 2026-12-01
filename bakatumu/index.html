@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#15121c">
+<title>Daftar · BAKATUMU</title>
+<link rel="stylesheet" href="css/tiket.css?v=10">
+</head>
+<body>
+<div id="bannerUji" class="banner-uji sembunyi">MODE UJI — data percobaan, boleh dicoba sepuasnya</div>
+<div class="header-acara"><img src="img/bakatumu-header.jpg?v=10" alt="BAKATUMU" width="1200" height="300"></div>
+
+<h1 id="judul">Daftar Penonton</h1>
+<p class="sub"><span id="tagline">Pemutaran Film &amp; Diskusi · 11–12 Desember 2026</span> · Komunitas Film Kupang<br>Isi data di bawah untuk mendapat tiket QR (gratis).</p>
+
+<div id="tiketSaya" class="kartu sembunyi">
+  <label style="margin-top:0">🎟️ Tiket tersimpan di HP ini</label>
+  <ul class="daftar-tiket" id="daftarTiketSaya"></ul>
+</div>
+
+<form id="form" class="kartu" novalidate>
+  <label for="nama">Nama</label>
+  <input id="nama" type="text" maxlength="80" autocomplete="name" required>
+  <label for="wa">Nomor WhatsApp</label>
+  <input id="wa" type="tel" inputmode="tel" placeholder="0812xxxxxxx" autocomplete="tel" required>
+  <div id="kolomTambahan"><p class="kecil">Memuat isian…</p></div><!-- diisi dari tab FORM di Sheet (aktif = Y) -->
+  <label class="cek"><input id="setuju" type="checkbox"> <span id="teksSetuju">Data dipakai KFK untuk pendataan penonton.</span></label>
+  <button id="kirim" type="submit">Dapatkan tiket</button>
+  <div id="galat" class="galat"></div>
+  <p class="kecil">Satu nomor WA boleh mendaftarkan beberapa orang (keluarga/rombongan) — isi satu per satu.</p>
+</form>
+
+<section id="hasil" class="sembunyi">
+  <div class="kartu tengah">
+    <p id="statusDaftar" style="margin-top:0"></p>
+    <img id="gambarTiket" class="tiket" alt="Tiket QR">
+    <p class="kecil">Screenshot atau simpan gambar ini, tunjukkan di pintu masuk.<br>Di iPhone: tekan lama gambar → Simpan ke Foto.</p>
+    <button id="simpanGambar">Simpan gambar tiket</button>
+    <button id="daftarLagi" class="sekunder">Daftarkan orang lain</button>
+  </div>
+</section>
+
+<script src="vendor/qrcode.js?v=10"></script>
+<script src="js/config.js?v=10"></script>
+<script src="js/api.js?v=10"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var info = { nama_event: '', mode: 'UJI' }, tiketBlob = null, tiketNama = 'tiket.png';
+  var logo = new Image(); logo.src = 'img/bakatumu-header.jpg?v=10'; // digambar di atas tiket
+  // Lama isi form (data perbandingan): dari isian pertama sampai tombol kirim.
+  var mulaiIsi = 0;
+  ['input', 'change'].forEach(function (e) { $('form').addEventListener(e, function () { if (!mulaiIsi) mulaiIsi = Date.now(); }); });
+
+  api({ aksi: 'info' }).then(function (r) {
+    if (!r || !r.ok) return;
+    info = r;
+    if (r.mode !== 'LIVE') $('bannerUji').classList.remove('sembunyi');
+    if (window.TIKET_UJI && window.TIKET_LINK_RESMI) {
+      var b = $('bannerUji'); b.textContent = 'LINK UJI — bukan pendaftaran asli. Daftar resmi: ';
+      var a = document.createElement('a'); a.href = window.TIKET_LINK_RESMI; a.style.color = '#fff';
+      a.textContent = window.TIKET_LINK_RESMI.replace(/^https?:\/\//, ''); b.appendChild(a);
+    }
+    if (r.nama_event) document.title = 'Daftar · ' + r.nama_event;
+    if (r.tagline) $('tagline').textContent = r.tagline;
+    if (r.teks_persetujuan) $('teksSetuju').textContent = r.teks_persetujuan;
+    buatKolomTambahan(r.form || []);
+    tampilTiketSaya();
+  }).catch(function (e) { $('galat').textContent = 'Tidak bisa menghubungi server: ' + e.message; });
+
+  $('form').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var nama = $('nama').value.trim(), wa = $('wa').value.trim();
+    $('galat').textContent = '';
+    if (!nama) return $('galat').textContent = 'Nama wajib diisi.';
+    if (wa.replace(/\D/g, '').length < 10) return $('galat').textContent = 'Nomor WA belum lengkap.';
+    var tambahan = {}, kurang = null;
+    (info.form || []).forEach(function (f) {
+      var el = $('f_' + f.kunci), v = el ? el.value.trim() : '';
+      tambahan[f.kunci] = v;
+      if (f.wajib && !v && !kurang) kurang = f.label;
+    });
+    if (kurang) return $('galat').textContent = kurang + ' wajib diisi.';
+    if (!$('setuju').checked) return $('galat').textContent = 'Centang persetujuan dulu.';
+    $('kirim').disabled = true; $('kirim').textContent = 'Memproses…';
+    api({ aksi: 'daftar', nama: nama, wa: wa, setuju: true, tambahan: tambahan, durasi_isi_ms: mulaiIsi ? Date.now() - mulaiIsi : '' }).then(function (r) {
+      if (!r.ok) throw new Error(r.pesan || 'Gagal mendaftar.');
+      mulaiIsi = 0;
+      tampilTiket(r);
+    }).catch(function (e) {
+      $('galat').textContent = e.message;
+    }).then(function () { $('kirim').disabled = false; $('kirim').textContent = 'Dapatkan tiket'; });
+  });
+
+  function buatKolomTambahan(form) {
+    var wadah = $('kolomTambahan'); wadah.innerHTML = '';
+    form.forEach(function (f) {
+      var id = 'f_' + f.kunci;
+      var lab = document.createElement('label');
+      lab.htmlFor = id; lab.textContent = f.label + (f.wajib ? '' : ' (opsional)');
+      var el;
+      if (f.tipe === 'pilihan') {
+        el = document.createElement('select');
+        var kosong = document.createElement('option'); kosong.value = ''; kosong.textContent = '— pilih —'; el.appendChild(kosong);
+        (f.pilihan || []).forEach(function (p) { var o = document.createElement('option'); o.value = p; o.textContent = p; el.appendChild(o); });
+      } else {
+        el = document.createElement('input');
+        el.type = f.tipe === 'email' ? 'email' : 'text';
+        if (f.tipe === 'angka') el.inputMode = 'numeric';
+        if (f.tipe === 'email') el.autocomplete = 'email';
+        el.maxLength = 100;
+      }
+      el.id = id;
+      wadah.appendChild(lab); wadah.appendChild(el);
+    });
+  }
+
+  /* ---------- Tiket tersimpan di HP (localStorage) ---------- */
+  function bacaTiketSaya() {
+    try { var a = JSON.parse(simpan.get('tiket_saya') || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+  }
+  function simpanTiketSaya(r) {
+    var a = bacaTiketSaya().filter(function (t) { return t.token !== r.token; });
+    a.unshift({ token: r.token, nama: r.nama, nama_event: r.nama_event, mode: r.mode });
+    simpan.set('tiket_saya', JSON.stringify(a.slice(0, 10)));
+  }
+  function tampilTiketSaya() {
+    // Hanya tiket dari mode yang sedang berjalan (tiket UJI tidak tampil setelah LIVE)
+    var a = bacaTiketSaya().filter(function (t) { return !info.mode || t.mode === info.mode; });
+    var ul = $('daftarTiketSaya'); ul.innerHTML = '';
+    $('tiketSaya').classList.toggle('sembunyi', !a.length);
+    a.forEach(function (t) {
+      var li = document.createElement('li');
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'sekunder';
+      b.textContent = t.nama + ' · ' + t.token;
+      b.onclick = function () { t.baru = null; tampilTiket(t); };
+      li.appendChild(b); ul.appendChild(li);
+    });
+  }
+
+  function tampilTiket(r) {
+    simpanTiketSaya(r);
+    $('statusDaftar').textContent = r.baru === null ? '🎟️ Tiket tersimpan di HP ini' :
+      r.baru ? '✅ Pendaftaran berhasil' : 'ℹ️ Kamu sudah terdaftar — ini tiketmu yang sama.';
+    $('tiketSaya').classList.add('sembunyi');
+    var canvas = gambarTiket(r);
+    $('gambarTiket').src = canvas.toDataURL('image/png');
+    tiketNama = 'tiket-' + r.token + '.png';
+    canvas.toBlob(function (b) { tiketBlob = b; });
+    $('form').classList.add('sembunyi');
+    $('hasil').classList.remove('sembunyi');
+    window.scrollTo(0, 0);
+  }
+
+  function gambarTiket(r) {
+    var W = 720, H = 1100, c = document.createElement('canvas'), x = c.getContext('2d');
+    c.width = W; c.height = H;
+    x.fillStyle = '#ffffff'; x.fillRect(0, 0, W, H);
+    x.textAlign = 'center';
+    if (logo.complete && logo.naturalWidth) {
+      x.drawImage(logo, 0, 0, W, 180); // header BAKATUMU (rasio 4:1)
+    } else {
+      x.fillStyle = '#15121c'; x.fillRect(0, 0, W, 180);
+      x.fillStyle = '#ec3f8f'; x.font = 'bold 64px system-ui, sans-serif';
+      x.fillText(potong(x, r.nama_event || info.nama_event || 'Tiket', W - 60), W / 2, 115);
+    }
+    x.fillStyle = '#555555'; x.font = '24px system-ui, sans-serif';
+    x.fillText(potong(x, info.tagline || 'Pemutaran Film & Diskusi · 11–12 Desember 2026', W - 40), W / 2, 220);
+
+    var qr = qrcode(0, 'M'); qr.addData(r.token); qr.make();
+    var n = qr.getModuleCount(), ukuran = 520, sel = Math.floor(ukuran / (n + 8)), sisi = sel * n;
+    var ox = Math.round((W - sisi) / 2), oy = 240 + Math.round((ukuran - sisi) / 2);
+    x.fillStyle = '#000000';
+    for (var i = 0; i < n; i++) for (var j = 0; j < n; j++) if (qr.isDark(i, j)) x.fillRect(ox + j * sel, oy + i * sel, sel, sel);
+
+    x.fillStyle = '#111111'; x.font = 'bold 54px ui-monospace, Menlo, monospace';
+    x.fillText(r.token, W / 2, 840);
+    x.font = 'bold 38px system-ui, sans-serif';
+    x.fillText(potong(x, r.nama, W - 60), W / 2, 905);
+    x.fillStyle = '#555555'; x.font = '24px system-ui, sans-serif';
+    x.fillText('Tunjukkan QR ini di pintu masuk', W / 2, 960);
+    x.fillStyle = '#ec3f8f'; x.font = 'bold 20px system-ui, sans-serif';
+    x.fillText('KOMUNITAS FILM KUPANG', W / 2, 1000);
+    if (r.mode && r.mode !== 'LIVE') {
+      x.fillStyle = '#b45309'; x.fillRect(0, H - 70, W, 70);
+      x.fillStyle = '#ffffff'; x.font = 'bold 28px system-ui, sans-serif';
+      x.fillText('TIKET UJI — bukan tiket asli', W / 2, H - 25);
+    }
+    return c;
+  }
+
+  function potong(x, t, maks) {
+    t = String(t || '');
+    if (x.measureText(t).width <= maks) return t;
+    while (t.length > 1 && x.measureText(t + '…').width > maks) t = t.slice(0, -1);
+    return t + '…';
+  }
+
+  $('simpanGambar').onclick = function () {
+    if (!tiketBlob) return;
+    var file = null;
+    try { file = new File([tiketBlob], tiketNama, { type: 'image/png' }); } catch (e) {}
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: 'Tiket' }).catch(function () {});
+      return;
+    }
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(tiketBlob); a.download = tiketNama;
+    document.body.appendChild(a); a.click(); a.remove();
+  };
+
+  $('daftarLagi').onclick = function () {
+    $('nama').value = ''; $('setuju').checked = false;
+    $('hasil').classList.add('sembunyi'); $('form').classList.remove('sembunyi');
+    tampilTiketSaya();
+    $('nama').focus();
+  };
+})();
+</script>
+</body>
+</html>
